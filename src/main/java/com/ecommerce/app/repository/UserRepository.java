@@ -11,4 +11,6 @@ import com.ecommerce.app.model.UserEntity;
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
     Optional<UserEntity> findByEmail(String email);
 
+    boolean existsByEmail(String email);
+
 }
