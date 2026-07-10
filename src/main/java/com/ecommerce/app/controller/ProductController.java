@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-
+@CrossOrigin(origins = "*")
 @RestController
-@RequestMapping("/api/product")
+    @RequestMapping("/api/product")
 public class ProductController {
 
     @Autowired
@@ -27,6 +27,10 @@ public class ProductController {
             @RequestParam Long categoryId,
             @RequestParam MultipartFile image
     ) throws IOException {
+        System.out.println("CONTROLLER HIT");
+        System.out.println(image.getOriginalFilename());
+        System.out.println(image.getSize());
+        System.out.println(image.isEmpty());
         return service.createProduct(name, description, price, stock, categoryId, image);
     }
 

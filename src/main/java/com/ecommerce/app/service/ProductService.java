@@ -2,7 +2,6 @@ package com.ecommerce.app.service;
 
 import com.ecommerce.app.dto.Response.ProductResponse;
 import com.ecommerce.app.exception.ResourceNotFoundException;
-import com.ecommerce.app.exception.UserNotFoundException;
 import com.ecommerce.app.model.CategoryEntity;
 import com.ecommerce.app.model.ProductEntity;
 import com.ecommerce.app.model.TenantEntity;
@@ -17,11 +16,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class ProductService {
@@ -35,102 +32,136 @@ public class ProductService {
     @Autowired
     private TenantRepository tenantRepo;
 
-
-    // ========== reuse code =========
-
     public ProductEntity getIdOrThrow(Long id) {
         return productRepo.findByIdAndTenantId(id, TenantContext.getTenantId())
-                .orElseThrow(() ->
-                        new RuntimeException("Category not found"));
+                .orElseThrow(() -> new RuntimeException("Product not found"));
     }
 
-    // ======== create product ===========
+    // ================= CREATE PRODUCT =================
 
-    public ResponseEntity<?> createProduct(String name, String description, Float price, int stock, Long categoryId, MultipartFile image) throws IOException {
+    public ResponseEntity<?> createProduct(
+            String name,
+            String description,
+            Float price,
+            int stock,
+            Long categoryId,
+            MultipartFile image
+    ) throws IOException {
 
-        CategoryEntity category = catRepo.findById(categoryId).orElseThrow(
-                () -> new ResourceNotFoundException(
-                        "category was not found"
-                )
-        );
-        String uploadDir = "productUpload";
-        File directory = new File(uploadDir);
-        if (!directory.exists()) {
-            directory.mkdir();
+        System.out.println("===== SERVICE START =====");
+        System.out.println("Image Name : " + image.getOriginalFilename());
+        System.out.println("Image Size : " + image.getSize());
+        System.out.println("Is Empty   : " + image.isEmpty());
+
+        if (image == null || image.isEmpty()) {
+            return ResponseEntity.badRequest().body("Image is empty");
         }
-        String imageName = image.getOriginalFilename();
-        Path filePath = Paths.get(uploadDir, imageName);
 
-        Files.write(filePath, image.getBytes());
+        CategoryEntity category = catRepo.findById(categoryId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Category not found"));
+
+        TenantEntity tenant = tenantRepo.findById(TenantContext.getTenantId())
+                .orElseThrow(() ->
+                        new RuntimeException("Tenant not found"));
+
+        String uploadDir = System.getProperty("user.dir") + "/productUpload";
+
+        File folder = new File(uploadDir);
+
+        if (!folder.exists()) {
+            folder.mkdirs();
+        }
+
+        String fileName = UUID.randomUUID() + "_" + image.getOriginalFilename();
+
+        File destination = new File(folder, fileName);
+
+        image.transferTo(destination);
 
         ProductEntity product = new ProductEntity();
-        TenantEntity tenant = tenantRepo.findById(TenantContext.getTenantId())
-                .orElseThrow(() -> new RuntimeException("Tenant not found"));
 
         product.setTenant(tenant);
         product.setName(name);
-        product.setImage(imageName);
-        product.setCreatedAt(LocalDateTime.now());
         product.setDescription(description);
         product.setPrice(price);
-        product.setCategory(category);
         product.setStock(stock);
+        product.setCategory(category);
+        product.setImage(fileName);   // <-- String field
+        product.setCreatedAt(LocalDateTime.now());
+
         productRepo.save(product);
-        return ResponseEntity.ok("product was created");
-    }
 
-    // =========== get all products ================
-    public ResponseEntity<?> getAllProducts() {
-        List<ProductEntity> products =
-                productRepo.findByTenantId(TenantContext.getTenantId());
-
-        return ResponseEntity.ok(products);
-    }
-
-    //    ================== get  product by  id ===========
-    public ResponseEntity<?> getAllProductsById(Long id) {
-        ProductEntity product = getIdOrThrow(id);
         return ResponseEntity.ok(product);
     }
 
-    //     ================== update product by id ================
-    public ResponseEntity<?> updateProductById(Long id, String name, String description, Float price, int stock) {
+    // ================= GET ALL =================
+
+    public ResponseEntity<?> getAllProducts() {
+        return ResponseEntity.ok(
+                productRepo.findByTenantId(TenantContext.getTenantId())
+        );
+    }
+
+    // ================= GET BY ID =================
+
+    public ResponseEntity<?> getAllProductsById(Long id) {
+        return ResponseEntity.ok(getIdOrThrow(id));
+    }
+
+    // ================= UPDATE =================
+
+    public ResponseEntity<?> updateProductById(
+            Long id,
+            String name,
+            String description,
+            Float price,
+            int stock
+    ) {
+
         ProductEntity product = getIdOrThrow(id);
+
         product.setName(name);
-        product.setPrice(price);
         product.setDescription(description);
+        product.setPrice(price);
         product.setStock(stock);
         product.setUpdatedAt(LocalDateTime.now());
+
         productRepo.save(product);
-        return ResponseEntity.ok("Product was updated");
+
+        return ResponseEntity.ok("Product Updated");
     }
 
-    //    ============= delete product by id ================
+    // ================= DELETE =================
+
     public ResponseEntity<?> deleteProductById(Long id) {
+
         ProductEntity product = getIdOrThrow(id);
+
         productRepo.delete(product);
-        return ResponseEntity.ok("product deleted successfully");
+
+        return ResponseEntity.ok("Product Deleted");
     }
 
-    //    =============== get products by category id ============
+    // ================= CATEGORY PRODUCTS =================
+
     public ResponseEntity<?> getProductByCategoryId(Long id) {
-        CategoryEntity cat = catRepo.findById(id).orElseThrow(
-                () -> new RuntimeException(
-                        "Category was not found"
-                )
-        );
-        List<ProductResponse> product = cat.getProducts()
-                .stream().map(
-                        (p) -> new ProductResponse(
-                                p.getName(),
-                                p.getDescription(),
-                                p.getImage(),
-                                p.getPrice(),
-                                p.getStock()
-                        ))
+
+        CategoryEntity category = catRepo.findById(id)
+                .orElseThrow(() ->
+                        new RuntimeException("Category not found"));
+
+        List<ProductResponse> products = category.getProducts()
+                .stream()
+                .map(product -> new ProductResponse(
+                        product.getName(),
+                        product.getDescription(),
+                        product.getImage(),
+                        product.getPrice(),
+                        product.getStock()
+                ))
                 .toList();
 
-        return ResponseEntity.ok(product);
-
+        return ResponseEntity.ok(products);
     }
 }
